@@ -109,6 +109,7 @@ const bedrockClient = new BedrockRuntimeClient({
 // Generate message using Claude 3.5 Sonnet via Bedrock
 export const generateMessage = async (messagePrompt, companyName, customerName, debtInfo = {}) => {
    try {
+      console.log("REACT_APP_AWS_SECRET_ACCESS_KEY: ", process.env.REACT_APP_AWS_SECRET_ACCESS_KEY);
       // Build context from form data
       const context = {
          companyName: companyName || '[Tên Công Ty]',
@@ -256,11 +257,11 @@ export const generateImage = async (imagePrompt) => {
          textToImageParams: {
             text: `Professional business image: ${imagePrompt}. High quality, clean, modern style suitable for Vietnamese business communications.`,
             negativeText: "low quality, blurry, distorted, inappropriate, unprofessional",
-            //quality: "premium"
-            //cfgScale: 7.0,
-            //seed: Math.floor(Math.random() * 1000000),
-            //width: 512,
-            //height: 512
+            // quality: "standard",
+            // cfgScale: 7.0,
+            // seed: Math.floor(Math.random() * 1000000),
+            // width: 512,
+            // height: 512
          }
       };
 
@@ -278,8 +279,22 @@ export const generateImage = async (imagePrompt) => {
       const responseBody = JSON.parse(new TextDecoder().decode(response.body));
 
       if (responseBody.images && responseBody.images[0]) {
-         // Convert base64 to data URL
+         // Get base64 image data
          const base64Image = responseBody.images[0];
+         
+         // Validate base64 data
+         if (!base64Image || base64Image.length < 100) {
+            throw new Error('Invalid or empty image data received');
+         }
+         
+         // Clean base64 data (remove any whitespace/newlines)
+         const cleanBase64 = base64Image.replace(/\s/g, '');
+         
+         // Validate base64 format
+         const base64Regex = /^[A-Za-z0-9+/]*={0,2}$/;
+         if (!base64Regex.test(cleanBase64)) {
+            throw new Error('Invalid base64 format');
+         }
          
          // Calculate image generation cost
          const cost = calculateImageCost(modelId, 512, 512, 'premium');
@@ -292,7 +307,7 @@ export const generateImage = async (imagePrompt) => {
          });
          
          return {
-            image: `data:image/png;base64,${base64Image}`,
+            image: `data:image/png;base64,${cleanBase64}`,
             usage: {
                modelId: modelId,
                resolution: cost.resolution,

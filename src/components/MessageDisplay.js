@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import './MessageDisplay.css';
-import { downloadMessage, downloadImage, downloadBoth, downloadMessageAsHTML, downloadMessageAsPDF } from '../services/downloadService';
+import { downloadMessage, downloadImage, downloadBoth, downloadMessageAsHTML, downloadMessageAsPDF, downloadMessageAsWord } from '../services/downloadService';
 
 const MessageDisplay = ({ message, image, buttonLink, companyName, onClear, tokenUsage, imageUsage, customerName }) => {
   const [showDownloadMenu, setShowDownloadMenu] = useState(false);
@@ -80,11 +80,23 @@ const MessageDisplay = ({ message, image, buttonLink, companyName, onClear, toke
   };
 
   const handleDownloadPDF = async () => {
+    // console.log("imgage:", image);
     const success = await downloadMessageAsPDF(message, companyName, customerName, tokenUsage, imageUsage, image, buttonLink);
     if (success) {
       alert('✅ Đã mở cửa sổ in PDF!');
     } else {
       alert('❌ Lỗi khi tạo PDF!');
+    }
+    setShowDownloadMenu(false);
+  };
+
+  const handleDownloadWord = async () => {
+    // console.log("imgage:", image);
+    const success = await downloadMessageAsWord(message, companyName, customerName, tokenUsage, imageUsage, image, buttonLink);
+    if (success) {
+      alert('✅ Download done!');
+    } else {
+      alert('❌ Tải lỗi!');
     }
     setShowDownloadMenu(false);
   };
@@ -134,8 +146,12 @@ const MessageDisplay = ({ message, image, buttonLink, companyName, onClear, toke
           <button onClick={copyToClipboard} className="primary-btn">
             📋 Sao Chép
           </button>
+
+          <button className="primary-btn" onClick={handleDownloadWord}>
+            📋 Tải Docs
+          </button>
           
-          <div className="download-dropdown" ref={downloadRef}>
+          {/* <div className="download-dropdown" ref={downloadRef}>
             <button 
               onClick={() => setShowDownloadMenu(!showDownloadMenu)} 
               className="download-btn"
@@ -166,7 +182,7 @@ const MessageDisplay = ({ message, image, buttonLink, companyName, onClear, toke
                 )}
               </div>
             )}
-          </div>
+          </div> */}
           
           <button onClick={onClear} className="secondary-btn">
             🔄 Tạo Mới

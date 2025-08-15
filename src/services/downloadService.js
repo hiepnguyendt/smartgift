@@ -57,6 +57,93 @@ export const downloadImage = (imageDataUrl, companyName = 'Company', customerNam
   }
 };
 
+// Download message as Word document
+export const downloadMessageAsWord = async (message, companyName = 'Company', customerName = 'Customer', tokenUsage = null, imageUsage = null, imageUrl = null, buttonLink = null) => {
+  try {
+    const { Document, Packer, Paragraph, TextRun, ImageRun, HeadingLevel } = await import('docx');
+    
+    const doc = new Document({
+      sections: [{
+        properties: {},
+        children: [
+          // Header
+          new Paragraph({
+            heading: HeadingLevel.HEADING_1,
+            children: [
+              new TextRun({
+                text: companyName.toUpperCase(),
+                bold: true,
+                color: "4472C4"
+              })
+            ]
+          }),
+          
+          new Paragraph({
+            children: [
+              new TextRun({
+                text: "POWERED BY AI",
+                size: 20,
+                color: "666666"
+              })
+            ]
+          }),
+          
+          new Paragraph({ text: "" }), // Empty line
+          
+          // Add image if available
+          ...(imageUrl && imageUrl.startsWith('data:image') ? [
+            new Paragraph({
+              children: [
+                new ImageRun({
+                  data: imageUrl.split(',')[1],
+                  transformation: {
+                    width: 400,
+                    height: 300
+                  }
+                })
+              ]
+            }),
+            new Paragraph({ text: "" })
+          ] : []),
+          
+          // Message content
+          ...message.split('\n').map(line => 
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: line.trim() || " ",
+                  size: 24
+                })
+              ]
+            })
+          )
+        ]
+      }]
+    });
+    
+    const blob = await Packer.toBlob(doc);
+    
+    // Create download
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const filename = `message_${companyName}_${customerName}_${timestamp}.docx`.replace(/\s+/g, '_');
+    
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.URL.revokeObjectURL(url);
+    
+    return true;
+  } catch (error) {
+    console.error('Error generating Word document:', error);
+    return false;
+  }
+};
+
 // Download both message and image as a ZIP file
 export const downloadBoth = async (message, imageDataUrl, companyName = 'Company', customerName = 'Customer') => {
   try {
@@ -118,21 +205,59 @@ export const downloadBoth = async (message, imageDataUrl, companyName = 'Company
 // Download message as PDF that matches the visual card format
 export const downloadMessageAsPDF = async (message, companyName = 'Company', customerName = 'Customer', tokenUsage = null, imageUsage = null, imageUrl = null, buttonLink = null) => {
   try {
-    // Create a temporary HTML element for PDF generation
-    const htmlContent = createCardHTML(message, companyName, customerName, tokenUsage, imageUsage, imageUrl, buttonLink);
+    const { jsPDF } = await import('jspdf');
+    const html2canvas = (await import('html2canvas')).default;
     
-    // Create a new window for PDF generation
-    const printWindow = window.open('', '_blank');
-    printWindow.document.write(htmlContent);
-    printWindow.document.close();
+    // Create container without image to avoid corruption
+    const container = document.createElement('div');
+    container.innerHTML = createCardHTML(message, companyName, customerName, tokenUsage, imageUsage, null, buttonLink);
+    container.style.position = 'absolute';
+    container.style.left = '-9999px';
+    container.style.width = '450px';
+    document.body.appendChild(container);
     
-    // Wait for content to load then print
-    printWindow.onload = () => {
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 500);
-    };
+    // Capture HTML without image
+    const canvas = await html2canvas(container, {
+      scale: 2,
+      backgroundColor: '#ffffff'
+    });
+
+    const pdf = new jsPDF('p', 'mm', 'a4');
+    const imgData = canvas.toDataURL('image/jpeg');
+    const pdfWidth = pdf.internal.pageSize.getWidth();
+    const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+    
+    pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight);
+    
+    // Add Nova image separately if available
+    if (imageUrl && imageUrl.startsWith('data:image')) {
+      try {
+        const img = new Image();
+        await new Promise((resolve) => {
+          img.onload = () => {
+            const canvas2 = document.createElement('canvas');
+            const ctx = canvas2.getContext('2d');
+            canvas2.width = img.width;
+            canvas2.height = img.height;
+            ctx.drawImage(img, 0, 0);
+            const jpegData = canvas2.toDataURL('image/jpeg', 0.8);
+            pdf.addImage(jpegData, 'JPEG', 20, 60, 170, 100);
+            resolve();
+          };
+          img.onerror = resolve;
+          img.src = imageUrl;
+        });
+      } catch (e) {
+        console.log('Skipping corrupted image: ', e);
+      }
+    }
+    
+    const timestamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+    const filename = `message_${companyName}_${customerName}_${timestamp}.pdf`.replace(/\s+/g, '_');
+    pdf.save(filename);
+    
+    document.body.removeChild(container);
     
     return true;
   } catch (error) {
@@ -238,32 +363,6 @@ const createCardHTML = (message, companyName, customerName, tokenUsage, imageUsa
             font-size: 0.85rem;
             color: #6c757d;
             border-top: 1px solid #e9ecef;
-        }
-        @media print {
-            body { 
-                background: white !important;
-                padding: 0 !important;
-                -webkit-print-color-adjust: exact !important;
-                color-adjust: exact !important;
-            }
-            .message-card { 
-                box-shadow: none !important;
-                max-width: none !important;
-                width: 100% !important;
-                page-break-inside: avoid !important;
-            }
-            .card-header {
-                background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
-                color: white !important;
-                -webkit-print-color-adjust: exact !important;
-                color-adjust: exact !important;
-            }
-            .contact-btn {
-                background: linear-gradient(135deg, #4CAF50, #45a049) !important;
-                color: white !important;
-                -webkit-print-color-adjust: exact !important;
-                color-adjust: exact !important;
-            }
         }
     </style>
 </head>
